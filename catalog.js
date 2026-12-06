@@ -7,29 +7,71 @@ export function normalizeSearch(text) {
     .replace(/[\s_|#]+/gu, ' ').trim();
 }
 
+function missingMusicVariants(data) {
+  const musicVariants = data.variants.filter(record => record.category === 'music');
+  const existingKits = new Set(musicVariants.map(record => record.kitId));
+  return (data.musicDefinitions ?? [])
+    .filter(music => !/^valve_cs2_/.test(music.internalName ?? '') && !existingKits.has(music.id))
+    .map(music => {
+      const kitName = {
+        valve_csgo_01: 'CS:GO (Panorama)',
+        valve_csgo_02: 'CS:GO (Scaleform)',
+      }[music.internalName] ?? music.name;
+      const name = `Music Kit | ${kitName}`;
+      const template = {
+        attributes: [{ defIndex: 166, value: String(music.id) }],
+        defIndex: 1314, equips: [], flags: 0, inUse: 0, inventory: 1073741829,
+        level: 1, origin: 8, quality: 4, rarity: 3,
+      };
+      return {
+        aliases: ['1314', String(music.id), name, music.internalName, 'musickit'],
+        category: 'music', collections: [], containers: [], coupons: [], creationPolicy: 'crate',
+        defIndex: 1314, key: `variant:1314:music:${music.id}:4:3`, kind: 'music', kitId: music.id,
+        name, quality: 4, rarity: 3,
+        searchText: normalizeSearch(['1314', music.id, name, music.internalName, 'musickit'].join(' ')),
+        sources: {}, statTrakAvailable: true,
+        statTrakTemplate: {
+          ...template,
+          attributes: [...template.attributes, { defIndex: 80, value: '0' }, { defIndex: 81, value: '1' }],
+          quality: 9,
+        },
+        template,
+      };
+    });
+}
+
 export class Catalog {
   constructor(data) {
     if (data?.formatVersion !== 1) throw new Error(`Unsupported catalogue format: ${data?.formatVersion}. Expected 1.`);
     for (const name of ['definitions', 'variants', 'attributes']) {
       if (!Array.isArray(data[name])) throw new Error(`Invalid catalogue: missing ${name}.`);
     }
-    this.data = data;
+    this.data = { ...data, variants: [...data.variants, ...missingMusicVariants(data)] };
     this.records = new Map();
     this.definitions = new Map();
     this.attributes = new Map();
     this.searchTexts = new Map();
-    for (const record of [...data.definitions, ...data.variants]) {
+    for (const record of [...this.data.definitions, ...this.data.variants]) {
       if (!record || typeof record.key !== 'string' || this.records.has(record.key)) throw new Error('Invalid catalogue record key.');
       this.records.set(record.key, record);
       this.searchTexts.set(record.key, normalizeSearch([record.searchText ?? '', ...(record.aliases ?? []), record.defIndex, record.kitId ?? ''].join(' ')));
     }
-    for (const record of data.definitions) this.definitions.set(record.defIndex, record);
-    for (const record of data.attributes) this.attributes.set(record.id, record);
+    for (const record of this.data.definitions) this.definitions.set(record.defIndex, record);
+    for (const record of this.data.attributes) this.attributes.set(record.id, record);
+    const containerVariants = new Set(this.data.variants
+      .filter(record => record.category === 'containers')
+      .map(record => record.defIndex));
+    this.variantRecords = [
+      ...this.data.variants,
+      ...this.data.definitions.filter(record =>
+        record.category === 'containers' && !containerVariants.has(record.defIndex)),
+    ];
   }
 
   search({ view = 'definitions', category = '', query = '', allDefinitions = false } = {}) {
     const tokens = normalizeSearch(query).split(' ').filter(Boolean);
-    return this.data[view].filter(record =>
+    const records = view === 'variants' ? this.variantRecords : this.data[view];
+    return records.filter(record =>
       (view !== 'definitions' || allDefinitions || !record.advancedOnly) &&
       (!category || record.category === category) &&
       tokens.every(token => this.searchTexts.get(record.key).includes(token)));
