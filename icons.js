@@ -1,4 +1,4 @@
-export const PLACEHOLDER_ICON = './assets/placeholder.svg';
+export const PLACEHOLDER_ICON = './placeholder.svg';
 
 function isAllowedIconUrl(value) {
   if (!value) return true;
