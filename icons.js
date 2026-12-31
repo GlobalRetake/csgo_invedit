@@ -43,11 +43,23 @@ export class Icons {
       'music:71': 'econ/music_kits/slam_01.png',
       ...data.kits,
     };
-    for (const url of Object.values(images)) {
-      if (typeof url !== 'string' || !ALLOWED_ICON_PREFIXES.some(prefix => url.startsWith(prefix))) {
-        throw new Error('Invalid icon URL.');
-      }
-    }
+    function isAllowedIconUrl(value) {
+  if (!value) return true; // Allows null/empty entries to fall back cleanly to placeholder.svg
+  if (typeof value !== 'string') return false;
+  if (value.startsWith('./') || value.startsWith('/') || !value.includes('://')) {
+    return !value.startsWith('//') && !value.toLowerCase().startsWith('javascript:');
+  }
+  try {
+    const url = new URL(value);
+    const allowed = (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.hostname.endsWith('.local');
+    if (!allowed) console.warn('Rejected icon URL:', value);
+    return allowed;
+  } catch {
+    console.warn('Malformed icon URL:', value);
+    return false;
+  }
+}
     const check = id => { if (id !== null && !Object.hasOwn(images, id)) throw new Error('Unknown icon image reference.'); };
     for (const definition of Object.values(data.definitions)) {
       if (!definition || typeof definition.kind !== 'string') throw new Error('Invalid icon definition.');
