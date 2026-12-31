@@ -1,28 +1,18 @@
-export const CATEGORY_LABELS = {
-  weapons: 'Weapons',
-  knives: 'Knives',
-  gloves: 'Gloves',
-  agents: 'Agents',
-  stickers: 'Stickers',
-  patches: 'Patches',
-  music: 'Music Kits',
-  containers: 'Containers',
-  keys: 'Keys',
-  collectibles: 'Collectibles',
-  graffiti: 'Graffiti',
-  tools: 'Tools',
-  other: 'Other',
+import { normalizeSearch, musicKitDisplayName } from './catalog.js';
+
+const RARITY_COLORS = {
+  0: '#b0c3d9',
+  1: '#b0c3d9',
+  2: '#5e98d9',
+  3: '#4b69ff',
+  4: '#8847ff',
+  5: '#d32ce6',
+  6: '#eb4b4b',
+  7: '#e4ae39',
+  99: '#ffd700',
 };
 
-const WEAR_LABELS = [
-  [0.07, 'Factory New'],
-  [0.15, 'Minimal Wear'],
-  [0.38, 'Field-Tested'],
-  [0.45, 'Well-Worn'],
-  [1.01, 'Battle-Scarred'],
-];
-
-const QUALITY_NAMES = {
+const QUALITY_LABELS = {
   1: 'Genuine',
   2: 'Vintage',
   3: '★',
@@ -33,59 +23,13 @@ const QUALITY_NAMES = {
   12: 'Tournament',
 };
 
-const DEFAULT_EQUIP_SLOTS = new Map([
-  [1, [2, 3]],
-  [2, [2, 3]],
-  [3, [2, 3]],
-  [4, [2]],
-  [7, [2]],
-  [8, [2]],
-  [9, [2, 3]],
-  [10, [3]],
-  [11, [2]],
-  [13, [2]],
-  [14, [2, 3]],
-  [16, [3]],
-  [17, [2]],
-  [19, [2, 3]],
-  [23, [2, 3]],
-  [24, [2, 3]],
-  [25, [2, 3]],
-  [26, [2, 3]],
-  [27, [3]],
-  [28, [2, 3]],
-  [29, [2]],
-  [30, [2]],
-  [31, [2, 3]],
-  [32, [3]],
-  [33, [2, 3]],
-  [34, [3]],
-  [35, [2, 3]],
-  [36, [2, 3]],
-  [38, [3]],
-  [39, [2]],
-  [40, [2, 3]],
-  [43, [2, 3]],
-  [44, [2, 3]],
-  [45, [2, 3]],
-  [46, [2]],
-  [47, [2, 3]],
-  [48, [3]],
-  [49, [2]],
-  [57, [2, 3]],
-  [59, [2]],
-  [60, [3]],
-  [61, [3]],
-  [63, [2, 3]],
-  [64, [2, 3]],
-]);
-
-export function normalizeSearch(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9★]+/g, ' ')
-    .trim();
-}
+const WEAR_LABELS = [
+  [0.07, 'Factory New'],
+  [0.15, 'Minimal Wear'],
+  [0.38, 'Field-Tested'],
+  [0.45, 'Well-Worn'],
+  [1.01, 'Battle-Scarred'],
+];
 
 export function wearLabel(wear) {
   if (typeof wear !== 'number' || Number.isNaN(wear)) return '';
@@ -95,84 +39,95 @@ export function wearLabel(wear) {
   return '';
 }
 
-export function fallbackGlyph(category) {
-  switch (category) {
-    case 'knives': return '🔪';
-    case 'gloves': return '🧤';
-    case 'agents': return '🕵️';
-    case 'stickers': return '🏷️';
-    case 'patches': return '🛡️';
-    case 'music': return '🎵';
-    case 'containers': return '📦';
-    case 'keys': return '🔑';
-    case 'collectibles': return '🏅';
-    case 'graffiti': return '🎨';
-    case 'tools': return '🛠️';
-    default: return '🔫';
-  }
-}
-
 export class Presentation {
   constructor(catalog) {
     this.catalog = catalog;
-    this.cache = new Map();
+    this.paints = new Map();
+    this.kits = new Map();
+    this.music = new Map();
+
+    if (catalog?.data) {
+      for (const variant of [...(catalog.data.variants || []), ...(catalog.variantRecords || [])]) {
+        if (variant.paintIndex != null && variant.paintName) {
+          this.paints.set(Number(variant.paintIndex), variant.paintName);
+        }
+        if (variant.kind && variant.kitId != null) {
+          this.kits.set(`${variant.kind}:${Number(variant.kitId)}`, variant);
+        }
+        if (variant.category === 'music' && variant.kitId != null) {
+          this.music.set(Number(variant.kitId), variant);
+        }
+      }
+      for (const def of catalog.data.musicDefinitions || []) {
+        if (!this.music.has(Number(def.id))) {
+          this.music.set(Number(def.id), def);
+        }
+      }
+    }
   }
 
-  item(item) {
-    const key = `${item.id}:${item.defIndex}:${item.paintIndex || 0}:${item.quality || 0}:${item.rarity || 0}`;
-    if (this.cache.has(key)) return this.cache.get(key);
+  item(item = {}, record = null) {
+    const attrs = new Map((item.attributes || []).map(a => [Number(a.defIndex), a.value]));
+    const defIndex = Number(record?.defIndex ?? item.defIndex ?? 0);
+    const definition = this.catalog?.definitions?.get(defIndex);
+    const category = record?.category || definition?.category || 'other';
 
-    const attrs = new Map((item.attributes || []).map(attribute => [attribute.defIndex, attribute.value]));
-    const definition = this.catalog.definition(item.defIndex);
-    const category = this.catalog.categoryFor(item.defIndex);
-    const paintId = attrs.has(6) ? Number(attrs.get(6)) : Number(item.paintIndex || 0);
-    const paint = paintId ? this.catalog.paint(paintId) : null;
+    const paintIndex = record?.paintIndex != null
+      ? Number(record.paintIndex)
+      : attrs.has(6) ? Number(attrs.get(6)) : Number(item.paintIndex || 0);
+
+    const kind = record?.kind || (defIndex === 1209 ? 'sticker' : defIndex === 4609 ? 'patch' : null);
+    const kitId = record?.kitId != null
+      ? Number(record.kitId)
+      : attrs.has(113) ? Number(attrs.get(113)) : null;
+
+    const kit = kind && kitId != null
+      ? this.kits.get(`${kind}:${kitId}`)
+      : category === 'music'
+        ? this.music.get(record?.kitId != null ? Number(record.kitId) : Number(attrs.get(166)))
+        : null;
+
+    const kitName = category === 'music' ? musicKitDisplayName(kit) : kit?.name;
+    const paintName = record?.paintName || (paintIndex ? this.paints.get(paintIndex) : '') || '';
+    const base = definition?.name || definition?.internalName || record?.name || `Definition ${defIndex}`;
+
+    const name = record?.name || (
+      paintName ? `${base} | ${paintName}` :
+      kitName && !base.includes(kitName) ? `${base} | ${kitName}` :
+      base
+    );
+
+    const quality = Number(record?.quality ?? item.quality ?? 0);
+    const rarity = Number(record?.rarity ?? item.rarity ?? definition?.rarity ?? 1);
+    const isStatTrak = attrs.has(80) || quality === 9 && Boolean(record?.forcedStatTrak);
     const wear = attrs.has(8) ? Number(attrs.get(8)) : null;
-
-    let kitName = '';
-    if (item.defIndex === 1209 && attrs.has(113)) {
-      kitName = this.catalog.sticker(Number(attrs.get(113)))?.name || '';
-    } else if (item.defIndex === 4609 && attrs.has(113)) {
-      kitName = this.catalog.patch(Number(attrs.get(113)))?.name || '';
-    } else if (item.defIndex === 1314 && attrs.has(166)) {
-      kitName = this.catalog.musicKit(Number(attrs.get(166)))?.name || '';
-    }
-
-    const base = definition?.name || definition?.internalName || `Definition ${item.defIndex}`;
-    const name = paint && paint.id ? `${base} | ${paint.name}` : kitName ? `${base} | ${kitName}` : base;
-
-    const qualityPrefix = QUALITY_NAMES[item.quality] || '';
-    const statTrak = attrs.has(80) ? 'StatTrak™' : '';
-    const displayName = [qualityPrefix, statTrak, name].filter(Boolean).join(' ');
     const wearText = wearLabel(wear);
 
-    const info = {
+    const badges = [];
+    if (QUALITY_LABELS[quality] && !name.startsWith(QUALITY_LABELS[quality])) {
+      badges.push(QUALITY_LABELS[quality]);
+    }
+    if (isStatTrak) badges.push('StatTrak');
+    if (wearText) badges.push(wearText);
+
+    const title = paintName || kitName || base;
+    const subtitle = paintName || kitName ? base : category;
+    const displayName = item.customName ? `"${item.customName}" (${name})` : name;
+
+    return {
       name: displayName,
-      baseName: base,
-      paintName: paint?.name || kitName || '',
+      title,
+      subtitle,
+      badges,
+      color: RARITY_COLORS[rarity] || RARITY_COLORS[1],
       category,
-      categoryLabel: CATEGORY_LABELS[category] || 'Other',
-      wear,
-      wearLabel: wearText,
-      seed: attrs.has(7) ? Number(attrs.get(7)) : null,
-      statTrak: attrs.has(80) ? Number(attrs.get(80)) : null,
-      customName: item.customName || '',
-      rarity: Number(item.rarity || definition?.rarity || 0),
-      quality: Number(item.quality || 0),
-      search: normalizeSearch([displayName, wearText, item.customName, CATEGORY_LABELS[category]].join(' ')),
+      search: normalizeSearch([displayName, title, subtitle, category, ...badges].join(' ')),
     };
-
-    this.cache.set(key, info);
-    return info;
-  }
-
-  defaultEquipClasses(defIndex) {
-    return DEFAULT_EQUIP_SLOTS.get(Number(defIndex)) || [];
   }
 }
 
 export function inventoryOrder(a, b) {
-  return Number(b.id || 0) - Number(a.id || 0);
+  return Number(b.highId ?? b.id ?? 0) - Number(a.highId ?? a.id ?? 0);
 }
 
 export function filterInventory(items, presentation, { query = '', category = '' } = {}) {
@@ -182,4 +137,3 @@ export function filterInventory(items, presentation, { query = '', category = ''
     return (!category || info.category === category) && tokens.every(token => info.search.includes(token));
   }).sort(inventoryOrder);
 }
-
