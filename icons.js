@@ -1,50 +1,9 @@
-export const PLACEHOLDER = './placeholder.svg';
+import { fallbackGlyph } from './presentation.js';
 
-export function wearIndex(value) {
-  const number = value === undefined || String(value).trim() === '' ? NaN : Number(value);
-  return Number.isFinite(number) ? Math.round(Math.max(0, Math.min(1, number)) * 2) : 0;
-}
-
-const ALLOWED_ICON_HOSTS = [
-  'steamstatic.com',
-  'akamaihd.net',
-  'githubusercontent.com',
-];
+export const PLACEHOLDER_ICON = './assets/placeholder.svg';
 
 function isAllowedIconUrl(value) {
-  if (typeof value !== 'string') return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' &&
-      ALLOWED_ICON_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`));
-  } catch {
-    return false;
-  }
-}
-
-export class Icons {
-  constructor(data) {
-	for (const url of Object.values(images)) {
-	if (!isAllowedIconUrl(url)) {
-		throw new Error('Invalid icon URL.');
-		}
-	}
-
-    if (data?.formatVersion !== 1) throw new Error('Unsupported icon manifest format.');
-    if (!/^[a-f0-9]{64}$/.test(data.catalogSha256)) throw new Error('Invalid icon catalogue fingerprint.');
-    for (const table of ['images', 'definitions', 'paint', 'kits']) {
-      if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) throw new Error(`Invalid icon table: ${table}.`);
-    }
-    const images = {
-      'econ/music_kits/slam_01.png': 'https://raw.githubusercontent.com/GlobalRetake/gr-sdk/refs/heads/master/game/gr/pak01/resource/flash/econ/music_kits/slam_01.png',
-      ...data.images,
-    };
-    const kits = {
-      'music:71': 'econ/music_kits/slam_01.png',
-      ...data.kits,
-    };
-    function isAllowedIconUrl(value) {
-  if (!value) return true; // Allows null/empty entries to fall back cleanly to placeholder.svg
+  if (!value) return true;
   if (typeof value !== 'string') return false;
   if (value.startsWith('./') || value.startsWith('/') || !value.includes('://')) {
     return !value.startsWith('//') && !value.toLowerCase().startsWith('javascript:');
@@ -60,78 +19,97 @@ export class Icons {
     return false;
   }
 }
-    const check = id => { if (id !== null && !Object.hasOwn(images, id)) throw new Error('Unknown icon image reference.'); };
-    for (const definition of Object.values(data.definitions)) {
-      if (!definition || typeof definition.kind !== 'string') throw new Error('Invalid icon definition.');
-      check(definition.image);
+
+export class Icons {
+  constructor(data) {
+    if (!data || typeof data !== 'object' || data.formatVersion !== 1 || !data.images || typeof data.images !== 'object') {
+      throw new Error('Unsupported icon manifest.');
     }
-    for (const slots of Object.values(data.paint)) {
-      if (!Array.isArray(slots) || slots.length !== 3) throw new Error('Invalid icon wear slots.');
-      slots.forEach(check);
+    this.data = data;
+    const images = data.images;
+    for (const url of Object.values(images)) {
+      if (!isAllowedIconUrl(url)) {
+        throw new Error('Invalid icon URL.');
+      }
     }
-    Object.values(kits).forEach(check);
-    this.data = { ...data, images, kits };
+    this.images = images;
+    this.definitions = data.definitions || {};
+    this.paints = data.paints || {};
+    this.stickers = data.stickers || {};
+    this.patches = data.patches || {};
+    this.music = data.music || {};
   }
 
-  assertCatalog(catalog) {
-    if (catalog.sha256 !== this.data.catalogSha256) throw new Error('Icon manifest and catalogue snapshots differ. Regenerate icons.');
-  }
-
-  candidates(item) {
-    const { images, definitions, paint, kits } = this.data;
-    const definition = definitions[item?.defIndex];
-    const attrs = new Map((item?.attributes ?? []).map(attr => [attr.defIndex, attr.value]));
-    const id = value => {
-      if (value === undefined || String(value).trim() === '') return 0;
-      const number = Number(value);
-      return Number.isInteger(number) && number > 0 && number <= 0xffffffff ? number : 0;
-    };
-    const choices = [];
-    const kitKind = { stickers: 'sticker', graffiti: 'graffiti', patches: 'patch', music: 'music' }[definition?.kind];
-    if (kitKind) choices.push(kits[`${kitKind}:${id(attrs.get(kitKind === 'music' ? 166 : 113))}`]);
-    else if (['weapons', 'knives', 'gloves'].includes(definition?.kind)) {
-      const slots = paint[`${item.defIndex}:${id(attrs.get(6))}`];
-      if (slots) choices.push(slots[wearIndex(attrs.get(8))], slots[0]);
+  static async load(url = './data/icons.json') {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Icon manifest HTTP ${response.status}`);
     }
-    choices.push(definition?.image);
-    return [...new Set([...choices.filter(Boolean).map(key => images[key]), PLACEHOLDER])];
+    return new Icons(await response.json());
   }
 
-  recordCandidates(record) {
-    if (record.template) return this.candidates(record.template);
-    const attributes = [];
-    if (record.kind === 'paint') attributes.push({ defIndex: 6, value: String(record.kitId) }, { defIndex: 8, value: String(record.wearMin ?? 0) });
-    if (['sticker', 'graffiti', 'patch', 'music'].includes(record.kind)) attributes.push({ defIndex: record.kind === 'music' ? 166 : 113, value: String(record.kitId) });
-    return this.candidates({ defIndex: record.defIndex, attributes });
+  validateCatalog(catalog) {
+    if (!this.data.catalogSha256 || catalog.sha256 !== this.data.catalogSha256) {
+      throw new Error('Icon manifest and catalogue snapshots differ.');
+    }
+  }
+
+  url(path) {
+    return path ? this.images[path] || '' : '';
+  }
+
+  forItem(item) {
+    if (!item) return { url: '', label: '' };
+    const attrs = new Map((item.attributes || []).map(attribute => [attribute.defIndex, attribute.value]));
+    const def = this.definitions[String(item.defIndex)];
+
+    if (item.defIndex === 1209 && attrs.has(113)) {
+      const sticker = this.stickers[String(Number(attrs.get(113)))];
+      const url = this.url(sticker?.image);
+      return { url, label: sticker?.name || '' };
+    }
+    if (item.defIndex === 4609 && attrs.has(113)) {
+      const patch = this.patches[String(Number(attrs.get(113)))];
+      const url = this.url(patch?.image);
+      return { url, label: patch?.name || '' };
+    }
+    if (item.defIndex === 1314 && attrs.has(166)) {
+      const kit = this.music[String(Number(attrs.get(166)))];
+      const url = this.url(kit?.image);
+      return { url, label: kit?.name || '' };
+    }
+
+    const paintIndex = attrs.has(6) ? Number(attrs.get(6)) : 0;
+    if (paintIndex && def?.paints && def.paints[String(paintIndex)]) {
+      const url = this.url(def.paints[String(paintIndex)]);
+      if (url) return { url, label: this.paints[String(paintIndex)]?.name || '' };
+    }
+
+    const url = this.url(def?.image);
+    return { url, label: def?.name || '' };
   }
 }
 
-export async function loadIcons(fetcher = globalThis.fetch) {
-  const response = await fetcher('./icons.json');
-  if (!response.ok) throw new Error(`Icon request failed (HTTP ${response.status}).`);
-  return new Icons(await response.json());
+export function renderIcon(container, icons, item, info) {
+  if (!container) return;
+  container.replaceChildren();
+  const resolved = icons ? icons.forItem(item) : { url: '', label: '' };
+  if (resolved.url) {
+    const img = document.createElement('img');
+    img.src = resolved.url;
+    img.alt = info?.name || resolved.label || '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      img.src = PLACEHOLDER_ICON;
+    }, { once: true });
+    container.append(img);
+    return;
+  }
+  const fallback = document.createElement('span');
+  fallback.className = 'icon-fallback';
+  fallback.textContent = fallbackGlyph(info?.category);
+  container.append(fallback);
 }
 
-// One state per element: unchanged renders preserve successful or failed attempts.
-export function setThumbnail(image, candidates = [PLACEHOLDER]) {
-  const key = JSON.stringify(candidates);
-  if (image.dataset.iconCandidates === key) return;
-  image.dataset.iconCandidates = key;
-  let index = 0;
-  image.onerror = () => {
-    if (++index < candidates.length) image.src = candidates[index];
-    else image.onerror = null;
-  };
-  image.src = candidates[0];
-}
-
-export function createThumbnail() {
-  const image = document.createElement('img');
-  image.className = 'thumbnail';
-  image.width = 80;
-  image.height = 60;
-  image.alt = '';
-  image.loading = 'lazy';
-  image.decoding = 'async';
-  return image;
-}
