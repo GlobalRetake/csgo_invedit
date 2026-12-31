@@ -1,3 +1,12 @@
+export const PAGE_SIZE = 50;
+
+// The exporter uses casefold and collapses whitespace, underscores, pipes and #.
+// These folds cover the localized English catalogue and common query variants.
+export function normalizeSearch(text) {
+  return String(text).toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ')
+    .replace(/[\s_|#]+/gu, ' ').trim();
+}
+
 export const MUSIC_KIT_NAMES = {
   valve_csgo_01: 'CS:GO (Panorama)',
   valve_csgo_02: 'CS:GO (Scaleform)',
