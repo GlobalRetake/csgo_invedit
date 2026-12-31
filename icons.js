@@ -1,5 +1,3 @@
-import { fallbackGlyph } from './presentation.js';
-
 export const PLACEHOLDER_ICON = './assets/placeholder.svg';
 
 function isAllowedIconUrl(value) {
@@ -90,26 +88,18 @@ export class Icons {
   }
 }
 
-export function renderIcon(container, icons, item, info) {
-  if (!container) return;
-  container.replaceChildren();
-  const resolved = icons ? icons.forItem(item) : { url: '', label: '' };
-  if (resolved.url) {
-    const img = document.createElement('img');
-    img.src = resolved.url;
-    img.alt = info?.name || resolved.label || '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.referrerPolicy = 'no-referrer';
-    img.addEventListener('error', () => {
+export function createThumbnail(className = 'thumb') {
+  const img = document.createElement('img');
+  img.className = className;
+  img.src = PLACEHOLDER_ICON;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.addEventListener('error', () => {
+    if (!img.src.endsWith('placeholder.svg')) {
       img.src = PLACEHOLDER_ICON;
-    }, { once: true });
-    container.append(img);
-    return;
-  }
-  const fallback = document.createElement('span');
-  fallback.className = 'icon-fallback';
-  fallback.textContent = fallbackGlyph(info?.category);
-  container.append(fallback);
+    }
+  });
+  return img;
 }
-
