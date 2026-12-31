@@ -32,10 +32,8 @@ export class Icons {
     }
     this.images = images;
     this.definitions = data.definitions || {};
-    this.paints = data.paints || {};
-    this.stickers = data.stickers || {};
-    this.patches = data.patches || {};
-    this.music = data.music || {};
+    this.kits = data.kits || {};
+    this.paint = data.paint || {};
   }
 
   assertCatalog(catalog) {
@@ -48,22 +46,39 @@ export class Icons {
     return path ? this.images[path] || '' : '';
   }
 
+  paintUrls(defIndex, paintIndex, wear = null) {
+    const entry = this.paint[`${defIndex}:${paintIndex}`];
+    if (!entry) return [];
+    const paths = Array.isArray(entry) ? entry : [entry];
+    if (!paths.length) return [];
+
+    // Order wear tiers starting with the matching wear bucket (0: FN/MW, 1: FT/WW, 2: BS)
+    let preferredIndex = 0;
+    if (typeof wear === 'number' && !Number.isNaN(wear) && paths.length >= 3) {
+      preferredIndex = wear < 0.15 ? 0 : wear < 0.45 ? 1 : 2;
+    }
+    const ordered = [
+      paths[preferredIndex],
+      ...paths.filter((_, idx) => idx !== preferredIndex),
+    ];
+    return ordered.map(p => this.url(p)).filter(Boolean);
+  }
+
   recordCandidates(record) {
     if (!record) return [];
     const list = [];
     const def = this.definitions[String(record.defIndex)];
 
-    if (record.kind === 'sticker' && record.kitId != null) {
-      const sticker = this.stickers[String(record.kitId)];
-      if (sticker?.image) list.push(this.url(sticker.image));
-    } else if (record.kind === 'patch' && record.kitId != null) {
-      const patch = this.patches[String(record.kitId)];
-      if (patch?.image) list.push(this.url(patch.image));
-    } else if (record.kind === 'music' && record.kitId != null) {
-      const kit = this.music[String(record.kitId)];
-      if (kit?.image) list.push(this.url(kit.image));
-    } else if (record.paintIndex && def?.paints?.[String(record.paintIndex)]) {
-      list.push(this.url(def.paints[String(record.paintIndex)]));
+    if (record.kind && record.kitId != null) {
+      const kitPath = this.kits[`${record.kind}:${record.kitId}`];
+      if (kitPath) list.push(this.url(kitPath));
+    }
+    if (record.category === 'music' && record.kitId != null) {
+      const musicPath = this.kits[`music:${record.kitId}`];
+      if (musicPath) list.push(this.url(musicPath));
+    }
+    if (record.paintIndex != null) {
+      list.push(...this.paintUrls(record.defIndex, record.paintIndex, record.minWear ?? null));
     }
 
     if (def?.image) list.push(this.url(def.image));
@@ -73,23 +88,24 @@ export class Icons {
   candidates(item) {
     if (!item) return [];
     const list = [];
-    const attrs = new Map((item.attributes || []).map(a => [a.defIndex, a.value]));
+    const attrs = new Map((item.attributes || []).map(a => [Number(a.defIndex), a.value]));
     const def = this.definitions[String(item.defIndex)];
 
-    if (item.defIndex === 1209 && attrs.has(113)) {
-      const sticker = this.stickers[String(Number(attrs.get(113)))];
-      if (sticker?.image) list.push(this.url(sticker.image));
-    } else if (item.defIndex === 4609 && attrs.has(113)) {
-      const patch = this.patches[String(Number(attrs.get(113)))];
-      if (patch?.image) list.push(this.url(patch.image));
-    } else if (item.defIndex === 1314 && attrs.has(166)) {
-      const kit = this.music[String(Number(attrs.get(166)))];
-      if (kit?.image) list.push(this.url(kit.image));
+    if (attrs.has(113)) {
+      const kitId = Number(attrs.get(113));
+      const kind = item.defIndex === 4609 ? 'patch' : item.defIndex === 1348 || item.defIndex === 1349 ? 'graffiti' : 'sticker';
+      const kitPath = this.kits[`${kind}:${kitId}`] || this.kits[`sticker:${kitId}`] || this.kits[`graffiti:${kitId}`];
+      if (kitPath) list.push(this.url(kitPath));
+    }
+    if (item.defIndex === 1314 && attrs.has(166)) {
+      const musicPath = this.kits[`music:${Number(attrs.get(166))}`];
+      if (musicPath) list.push(this.url(musicPath));
     }
 
     const paintIndex = attrs.has(6) ? Number(attrs.get(6)) : Number(item.paintIndex || 0);
-    if (paintIndex && def?.paints?.[String(paintIndex)]) {
-      list.push(this.url(def.paints[String(paintIndex)]));
+    const wear = attrs.has(8) ? Number(attrs.get(8)) : null;
+    if (paintIndex) {
+      list.push(...this.paintUrls(item.defIndex, paintIndex, wear));
     }
 
     if (def?.image) list.push(this.url(def.image));
