@@ -1,22 +1,23 @@
-export const PAGE_SIZE = 50;
+export const MUSIC_KIT_NAMES = {
+  valve_csgo_01: 'CS:GO (Panorama)',
+  valve_csgo_02: 'CS:GO (Scaleform)',
+};
 
-// The exporter uses casefold and collapses whitespace, underscores, pipes and #.
-// These folds cover the localized English catalogue and common query variants.
-export function normalizeSearch(text) {
-  return String(text).toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ')
-    .replace(/[\s_|#]+/gu, ' ').trim();
+export function musicKitDisplayName(music) {
+  return MUSIC_KIT_NAMES[music?.internalName] ?? music?.name ?? '';
 }
 
 function missingMusicVariants(data) {
   const musicVariants = data.variants.filter(record => record.category === 'music');
   const existingKits = new Set(musicVariants.map(record => record.kitId));
-  return (data.musicDefinitions ?? [])
+  const definitions = [...(data.musicDefinitions ?? [])];
+  if (!definitions.some(m => m.id === 71)) {
+    definitions.push({ id: 71, internalName: 'pendulum_slam_01', name: 'Pendulum, Slam' });
+  }
+  return definitions
     .filter(music => !/^valve_cs2_/.test(music.internalName ?? '') && !existingKits.has(music.id))
     .map(music => {
-      const kitName = {
-        valve_csgo_01: 'CS:GO (Panorama)',
-        valve_csgo_02: 'CS:GO (Scaleform)',
-      }[music.internalName] ?? music.name;
+      const kitName = musicKitDisplayName(music);
       const name = `Music Kit | ${kitName}`;
       const template = {
         attributes: [{ defIndex: 166, value: String(music.id) }],

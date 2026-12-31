@@ -5,6 +5,11 @@ export function wearIndex(value) {
   return Number.isFinite(number) ? Math.round(Math.max(0, Math.min(1, number)) * 2) : 0;
 }
 
+const ALLOWED_ICON_PREFIXES = [
+  'https://steamstatic.com',
+  'https://raw.githubusercontent.com/GlobalRetake/gr-sdk/',
+];
+
 export class Icons {
   constructor(data) {
     if (data?.formatVersion !== 1) throw new Error('Unsupported icon manifest format.');
@@ -12,10 +17,20 @@ export class Icons {
     for (const table of ['images', 'definitions', 'paint', 'kits']) {
       if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) throw new Error(`Invalid icon table: ${table}.`);
     }
-    for (const url of Object.values(data.images)) {
-      if (typeof url !== 'string' || !url.startsWith('https://cdn.steamstatic.com/apps/730/icons/')) throw new Error('Invalid icon URL.');
+    const images = {
+      'econ/music_kits/slam_01.png': 'https://raw.githubusercontent.com/GlobalRetake/gr-sdk/refs/heads/master/game/gr/pak01/resource/flash/econ/music_kits/slam_01.png',
+      ...data.images,
+    };
+    const kits = {
+      'music:71': 'econ/music_kits/slam_01.png',
+      ...data.kits,
+    };
+    for (const url of Object.values(images)) {
+      if (typeof url !== 'string' || !ALLOWED_ICON_PREFIXES.some(prefix => url.startsWith(prefix))) {
+        throw new Error('Invalid icon URL.');
+      }
     }
-    const check = id => { if (id !== null && !Object.hasOwn(data.images, id)) throw new Error('Unknown icon image reference.'); };
+    const check = id => { if (id !== null && !Object.hasOwn(images, id)) throw new Error('Unknown icon image reference.'); };
     for (const definition of Object.values(data.definitions)) {
       if (!definition || typeof definition.kind !== 'string') throw new Error('Invalid icon definition.');
       check(definition.image);
@@ -24,8 +39,8 @@ export class Icons {
       if (!Array.isArray(slots) || slots.length !== 3) throw new Error('Invalid icon wear slots.');
       slots.forEach(check);
     }
-    Object.values(data.kits).forEach(check);
-    this.data = data;
+    Object.values(kits).forEach(check);
+    this.data = { ...data, images, kits };
   }
 
   assertCatalog(catalog) {

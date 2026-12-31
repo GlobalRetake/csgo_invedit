@@ -1,4 +1,4 @@
-import { normalizeSearch } from './catalog.js';
+import { normalizeSearch, musicKitDisplayName } from './catalog.js';
 
 export const inventoryOrder = (a, b) => Boolean(b.inventory & 0x40000000) - Boolean(a.inventory & 0x40000000) || b.highId - a.highId;
 export function exterior(value) {
@@ -15,6 +15,9 @@ export class Presentation {
     this.paint = new Map((data.paintKits ?? []).map(k => [k.id, k]));
     this.kits = new Map((data.stickerKits ?? []).map(k => [`${k.kind}:${k.id}`, k]));
     this.music = new Map((data.musicDefinitions ?? []).map(k => [k.id, k]));
+    if (!this.music.has(71)) {
+      this.music.set(71, { id: 71, internalName: 'slam_01', name: 'Pendulum, Slam' });
+    }
     this.colors = new Map(Object.values(data.rarities ?? {}).map(r => [Number(r.value), data.colors?.[r.color]?.hex_color]));
   }
 
@@ -51,6 +54,10 @@ export function filterInventory(items, presentation, { query = '', category = ''
   const tokens = normalizeSearch(query).split(' ').filter(Boolean);
   return [...items].filter(item => {
     const info = presentation.item(item);
+	const kit = kind ? this.kits.get(`${kind}:${Number(attrs.get(113))}`) : category === 'music' ? this.music.get(Number(attrs.get(166))) : null;
+    const kitName = category === 'music' ? musicKitDisplayName(kit) : kit?.name;
+    const base = definition?.name || definition?.internalName || `Definition ${item.defIndex}`;
+    const name = record?.name || (paint && paint.id ? `${base} | ${paint.name}` : kitName ? `${base} | ${kitName}` : base);
     return (!category || info.category === category) && tokens.every(token => info.search.includes(token));
   }).sort(inventoryOrder);
 }
