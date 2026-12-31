@@ -5,15 +5,31 @@ export function wearIndex(value) {
   return Number.isFinite(number) ? Math.round(Math.max(0, Math.min(1, number)) * 2) : 0;
 }
 
-const ALLOWED_ICON_PREFIXES = [
-  'https://steamstatic.com',
-  'https://steamstatic.com',
-  'https://steamstatic.com',
-  'https://githubusercontent.com',
+const ALLOWED_ICON_HOSTS = [
+  'steamstatic.com',
+  'akamaihd.net',
+  'githubusercontent.com',
 ];
+
+function isAllowedIconUrl(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' &&
+      ALLOWED_ICON_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`));
+  } catch {
+    return false;
+  }
+}
 
 export class Icons {
   constructor(data) {
+	for (const url of Object.values(images)) {
+	if (!isAllowedIconUrl(url)) {
+		throw new Error('Invalid icon URL.');
+		}
+	}
+
     if (data?.formatVersion !== 1) throw new Error('Unsupported icon manifest format.');
     if (!/^[a-f0-9]{64}$/.test(data.catalogSha256)) throw new Error('Invalid icon catalogue fingerprint.');
     for (const table of ['images', 'definitions', 'paint', 'kits']) {

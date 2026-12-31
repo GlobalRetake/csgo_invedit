@@ -54,10 +54,6 @@ export function filterInventory(items, presentation, { query = '', category = ''
   const tokens = normalizeSearch(query).split(' ').filter(Boolean);
   return [...items].filter(item => {
     const info = presentation.item(item);
-	const kit = kind ? this.kits.get(`${kind}:${Number(attrs.get(113))}`) : category === 'music' ? this.music.get(Number(attrs.get(166))) : null;
-    const kitName = category === 'music' ? musicKitDisplayName(kit) : kit?.name;
-    const base = definition?.name || definition?.internalName || `Definition ${item.defIndex}`;
-    const name = record?.name || (paint && paint.id ? `${base} | ${paint.name}` : kitName ? `${base} | ${kitName}` : base);
     return (!category || info.category === category) && tokens.every(token => info.search.includes(token));
   }).sort(inventoryOrder);
 }
