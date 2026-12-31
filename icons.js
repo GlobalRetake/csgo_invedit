@@ -1,5 +1,10 @@
 export const PLACEHOLDER_ICON = './placeholder.svg';
 
+// Add custom music kit icon URLs (or local paths like './icons/pendulum_slam.png') here
+const CUSTOM_KIT_URLS = {
+  'music:71': 'https://raw.githubusercontent.com/GlobalRetake/gr-sdk/refs/heads/master/game/gr/pak01/resource/flash/econ/music_kits/slam_01.png',
+};
+
 function isAllowedIconUrl(value) {
   if (!value) return true;
   if (typeof value !== 'string') return false;
@@ -43,16 +48,34 @@ export class Icons {
   }
 
   url(path) {
-    return path ? this.images[path] || '' : '';
+    if (!path) return '';
+    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('./') || path.startsWith('/')) {
+      return path;
+    }
+    return this.images[path] || '';
+  }
+
+  kitUrl(key) {
+    if (!key) return '';
+    const path = this.kits[key];
+    if (path) return this.url(path);
+    return CUSTOM_KIT_URLS[key] || '';
   }
 
   paintUrls(defIndex, paintIndex, wear = null) {
-    const entry = this.paint[`${defIndex}:${paintIndex}`];
+    if (!defIndex || !paintIndex) return [];
+    const entry = this.paint[`${defIndex}:${paintIndex}`] ?? this.paint[String(defIndex)]?.[String(paintIndex)];
     if (!entry) return [];
-    const paths = Array.isArray(entry) ? entry : [entry];
+
+    const rawPaths = Array.isArray(entry)
+      ? entry
+      : typeof entry === 'string'
+        ? [entry]
+        : Object.values(entry);
+
+    const paths = rawPaths.filter(Boolean);
     if (!paths.length) return [];
 
-    // Order wear tiers starting with the matching wear bucket (0: FN/MW, 1: FT/WW, 2: BS)
     let preferredIndex = 0;
     if (typeof wear === 'number' && !Number.isNaN(wear) && paths.length >= 3) {
       preferredIndex = wear < 0.15 ? 0 : wear < 0.45 ? 1 : 2;
@@ -70,15 +93,18 @@ export class Icons {
     const def = this.definitions[String(record.defIndex)];
 
     if (record.kind && record.kitId != null) {
-      const kitPath = this.kits[`${record.kind}:${record.kitId}`];
-      if (kitPath) list.push(this.url(kitPath));
+      const u = this.kitUrl(`${record.kind}:${record.kitId}`);
+      if (u) list.push(u);
     }
     if (record.category === 'music' && record.kitId != null) {
-      const musicPath = this.kits[`music:${record.kitId}`];
-      if (musicPath) list.push(this.url(musicPath));
+      const u = this.kitUrl(`music:${record.kitId}`);
+      if (u) list.push(u);
     }
-    if (record.paintIndex != null) {
-      list.push(...this.paintUrls(record.defIndex, record.paintIndex, record.minWear ?? null));
+
+    const templatePaint = record.template?.attributes?.find(a => Number(a.defIndex) === 6)?.value;
+    const paintIndex = Number(record.paintIndex ?? record.paint ?? record.paintKit ?? templatePaint ?? 0);
+    if (paintIndex) {
+      list.push(...this.paintUrls(record.defIndex, paintIndex, record.minWear ?? null));
     }
 
     if (def?.image) list.push(this.url(def.image));
@@ -94,12 +120,12 @@ export class Icons {
     if (attrs.has(113)) {
       const kitId = Number(attrs.get(113));
       const kind = item.defIndex === 4609 ? 'patch' : item.defIndex === 1348 || item.defIndex === 1349 ? 'graffiti' : 'sticker';
-      const kitPath = this.kits[`${kind}:${kitId}`] || this.kits[`sticker:${kitId}`] || this.kits[`graffiti:${kitId}`];
-      if (kitPath) list.push(this.url(kitPath));
+      const u = this.kitUrl(`${kind}:${kitId}`) || this.kitUrl(`sticker:${kitId}`) || this.kitUrl(`graffiti:${kitId}`);
+      if (u) list.push(u);
     }
     if (item.defIndex === 1314 && attrs.has(166)) {
-      const musicPath = this.kits[`music:${Number(attrs.get(166))}`];
-      if (musicPath) list.push(this.url(musicPath));
+      const u = this.kitUrl(`music:${Number(attrs.get(166))}`);
+      if (u) list.push(u);
     }
 
     const paintIndex = attrs.has(6) ? Number(attrs.get(6)) : Number(item.paintIndex || 0);
