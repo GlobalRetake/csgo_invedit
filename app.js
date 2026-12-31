@@ -1,7 +1,7 @@
 import { InventoryConnection } from './connection.js';
 import { loadCatalog } from './catalog.js';
 import { loadIcons, createThumbnail, setThumbnail } from './icons.js?v=4';
-import { Presentation, filterInventory } from './presentation.js';
+import { Presentation, filterInventory } from './presentation.js?v=2';
 import { VirtualGrid } from './grid.js';
 import { CreationPreferences } from './creation-draft.js';
 
