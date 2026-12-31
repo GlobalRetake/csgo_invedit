@@ -9,16 +9,27 @@ export function exterior(value) {
 }
 
 export class Presentation {
-  constructor(catalog) {
-    this.catalog = catalog;
-    const data = catalog?.data ?? {};
-    this.paint = new Map((data.paintKits ?? []).map(k => [k.id, k]));
-    this.kits = new Map((data.stickerKits ?? []).map(k => [`${k.kind}:${k.id}`, k]));
-    this.music = new Map((data.musicDefinitions ?? []).map(k => [k.id, k]));
-    if (!this.music.has(71)) {
-      this.music.set(71, { id: 71, internalName: 'slam_01', name: 'Pendulum, Slam' });
+    constructor(data, catalog) {
+    if (!data || typeof data !== 'object' || data.formatVersion !== 1) {
+      throw new Error('Unsupported icon manifest.');
     }
-    this.colors = new Map(Object.values(data.rarities ?? {}).map(r => [Number(r.value), data.colors?.[r.color]?.hex_color]));
+    this.data = data;
+    this.definitions = data.definitions && typeof data.definitions === 'object' ? data.definitions : {};
+    this.paints = data.paints && typeof data.paints === 'object' ? data.paints : {};
+    this.stickers = data.stickers && typeof data.stickers === 'object' ? data.stickers : {};
+    this.patches = data.patches && typeof data.patches === 'object' ? data.patches : {};
+    this.music = data.music && typeof data.music === 'object' ? data.music : {};
+    this.images = data.images && typeof data.images === 'object' ? data.images : {};
+
+    for (const url of Object.values(this.images)) {
+      if (!isAllowedIconUrl(url)) {
+        throw new Error('Invalid icon URL.');
+      }
+    }
+
+    if (catalog && this.data.catalogSha256 && catalog.sha256 !== this.data.catalogSha256) {
+      throw new Error('Icon manifest and catalogue snapshots differ.');
+    }
   }
 
   item(item, record = null) {
