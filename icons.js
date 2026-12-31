@@ -106,7 +106,6 @@ export async function loadIcons(fetcher = globalThis.fetch) {
 export function createThumbnail() {
   const img = document.createElement('img');
   img.alt = '';
-  img.loading = 'lazy';
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
   img.src = PLACEHOLDER_ICON;
