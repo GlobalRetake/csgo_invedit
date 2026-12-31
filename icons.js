@@ -7,7 +7,9 @@ export function wearIndex(value) {
 
 const ALLOWED_ICON_PREFIXES = [
   'https://steamstatic.com',
-  'https://raw.githubusercontent.com/GlobalRetake/gr-sdk/',
+  'https://steamstatic.com',
+  'https://steamstatic.com',
+  'https://githubusercontent.com',
 ];
 
 export class Icons {
